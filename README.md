@@ -86,7 +86,7 @@ Otwórz w przeglądarce adres [http://127.0.0.1:8000](http://127.0.0.1:8000) (lu
 
 ## Wersja demo:
 
-Wersja demo:
+Wersja demo: https://jakubdeoniziak.github.io/GISPoly/
 
 ---
 
