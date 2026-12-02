@@ -1,0 +1,2343 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GISPoly — 3D GIS Explorer (Zgodność z QGIS + Etykiety 3D + Wynoszenie z Atrybutów)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #e8f8ed;
+      color: #064e3b;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Pasek górny GISPoly */
+    #topbar {
+      position: fixed;
+      top: 12px;
+      left: 16px;
+      right: 16px;
+      z-index: 30;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 18px;
+      background: #f0fdf4;
+      border: 1.5px solid #86efac;
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(6, 78, 59, 0.08);
+    }
+    .brand { font-size: 1.25rem; font-weight: 800; color: #065f46; }
+    .controls-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.82rem; }
+    input[type="file"] {
+      padding: 5px 10px;
+      background: #dcfce7;
+      border: 1px solid #4ade80;
+      border-radius: 8px;
+      color: #064e3b;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    input[type="color"] {
+      width: 34px;
+      height: 30px;
+      border: 1px solid #4ade80;
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      user-select: auto;
+      pointer-events: auto;
+    }
+    .num-input {
+      width: 66px;
+      padding: 3px 6px;
+      border: 1px solid #4ade80;
+      border-radius: 6px;
+      background: #ffffff;
+      color: #064e3b;
+      font-family: monospace;
+      font-weight: 700;
+      font-size: 0.74rem;
+      text-align: right;
+    }
+    button {
+      padding: 7px 13px;
+      background: #16a34a;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: #15803d; }
+    button.secondary {
+      background: #dcfce7;
+      color: #065f46;
+      border: 1px solid #86efac;
+    }
+    button.secondary:hover { background: #bbf7d0; }
+    button.danger {
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #f87171;
+    }
+    button.danger:hover { background: #fee2e2; }
+    #statusText {
+      font-family: monospace;
+      font-size: 0.76rem;
+      padding: 5px 9px;
+      background: #dcfce7;
+      border: 1px solid #86efac;
+      border-radius: 7px;
+      color: #065f46;
+    }
+
+    /* Kompas 3D w prawym górnym rogu pod paskiem */
+    #compassWidget {
+      position: fixed;
+      top: 76px;
+      right: 16px;
+      z-index: 25;
+      width: 100px;
+      padding: 10px;
+      background: #f0fdf4;
+      border: 2px solid #86efac;
+      border-radius: 16px;
+      text-align: center;
+      box-shadow: 0 8px 20px rgba(6, 78, 59, 0.1);
+      cursor: pointer;
+    }
+    #compassDial {
+      width: 58px;
+      height: 58px;
+      margin: 0 auto 6px;
+      border: 2px solid #16a34a;
+      border-radius: 50%;
+      position: relative;
+      background: #dcfce7;
+    }
+    #compassNeedle {
+      position: absolute;
+      inset: 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.68rem;
+      font-weight: 800;
+    }
+    #compassLabel { font-family: monospace; font-size: 0.78rem; font-weight: 800; }
+
+    /* Okno z pokazywaniem współrzędnych w lewym górnym rogu pod paskiem */
+    #coordsWindow {
+      position: fixed;
+      top: 76px;
+      left: 16px;
+      z-index: 25;
+      width: 305px;
+      padding: 12px 14px;
+      background: #f0fdf4;
+      border: 2px solid #86efac;
+      border-radius: 14px;
+      font-family: monospace;
+      font-size: 0.75rem;
+      line-height: 1.5;
+      box-shadow: 0 8px 20px rgba(6, 78, 59, 0.1);
+    }
+    #coordsWindow h4 {
+      font-family: system-ui, sans-serif;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #064e3b;
+      margin-bottom: 6px;
+      border-bottom: 1px solid #bbf7d0;
+      padding-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Celownik na środku ekranu */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 16px;
+      height: 16px;
+      border: 2px solid #15803d;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 15;
+      transition: transform 0.08s;
+    }
+    #crosshair.snapped {
+      border-color: #d97706;
+      background: rgba(254, 243, 199, 0.55);
+      transform: translate(-50%, -50%) scale(1.3);
+    }
+
+    /* Dolny pasek telemetrii pomiarowej */
+    #measureHud {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      max-width: 94vw;
+      background: #f0fdf4;
+      border: 2px solid #4ade80;
+      border-radius: 12px;
+      padding: 10px 18px;
+      font-family: monospace;
+      font-size: 0.78rem;
+      color: #064e3b;
+      box-shadow: 0 8px 24px rgba(6, 78, 59, 0.12);
+      text-align: center;
+    }
+
+    /* Nakładka startowa */
+    #blocker {
+      position: fixed;
+      inset: 0;
+      z-index: 22;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(220, 252, 231, 0.76);
+      cursor: pointer;
+    }
+    #instructions {
+      text-align: center;
+      background: #f0fdf4;
+      border: 2px solid #4ade80;
+      padding: 30px 42px;
+      border-radius: 16px;
+      max-width: 560px;
+      box-shadow: 0 18px 36px rgba(6, 78, 59, 0.12);
+    }
+    #instructions h2 { margin-bottom: 10px; color: #064e3b; }
+    #instructions p { margin-bottom: 8px; color: #166534; font-size: 0.9rem; line-height: 1.45; }
+
+    /* Właściwości GISPoly pod klawiszem "I" */
+    #inventoryModal {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 78, 59, 0.38);
+      user-select: auto;
+    }
+    .inv-card {
+      width: 820px;
+      max-width: 95vw;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      background: #f0fdf4;
+      border: 2px solid #4ade80;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 24px 48px rgba(6, 78, 59, 0.25);
+    }
+    .inv-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      background: #dcfce7;
+      border-bottom: 1px solid #86efac;
+      font-weight: 800;
+    }
+    .inv-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 10px 20px;
+      background: #e6f7ed;
+      border-bottom: 1px solid #bbf7d0;
+    }
+    .inv-tab {
+      flex: 1;
+      padding: 9px;
+      text-align: center;
+      font-weight: 700;
+      border-radius: 10px;
+      background: #dcfce7;
+      color: #065f46;
+      border: 1px solid #86efac;
+    }
+    .inv-tab.active {
+      background: #16a34a;
+      color: #ffffff;
+    }
+    .inv-body { padding: 18px 20px; overflow-y: auto; }
+    .layer-item {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px;
+      background: #e6f7ed;
+      border: 1px solid #86efac;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      font-size: 0.83rem;
+    }
+    .layer-row-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .layer-sliders {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px;
+      font-size: 0.74rem;
+      background: #f0fdf4;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #bbf7d0;
+    }
+    .slider-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .layer-colors-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 8px;
+      font-size: 0.75rem;
+    }
+    .color-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .labels-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 8px 10px;
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      border-radius: 8px;
+      font-size: 0.76rem;
+    }
+    .labels-row select, .attr-height-row select {
+      padding: 4px 8px;
+      border: 1px solid #4ade80;
+      border-radius: 6px;
+      background: #ffffff;
+      color: #064e3b;
+      font-family: monospace;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .attr-height-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 8px 10px;
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      border-radius: 8px;
+      font-size: 0.76rem;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">GISPoly</div>
+    <div class="controls-row">
+      <input type="file" id="geojsonInput" accept=".geojson,.json" />
+      <button id="openInvBtn" class="secondary">Właściwości GISPoly [I]: Kolory / Cienie / Pomiar / Warstwy & Etykiety</button>
+      <span id="statusText">Warstwy: 0</span>
+    </div>
+  </header>
+
+  <aside id="coordsWindow">
+    <h4><span>Okno Współrzędnych GIS</span><span>XYZ / CRS</span></h4>
+    <div id="playerCoordsText">Postać XYZ: X=0.0m, Y=2.0m, Z=26.0m</div>
+    <div id="playerWgsText" style="color:#15803d;">WGS84: 21.00610°E, 52.22990°N</div>
+    <hr style="border:0;border-top:1px solid #bbf7d0;margin:6px 0;" />
+    <div id="targetCoordsText">Celownik XYZ: skieruj na obiekt</div>
+    <div id="targetWgsText" style="color:#15803d;">Celownik WGS84: —</div>
+  </aside>
+
+  <aside id="compassWidget" title="Kliknij, aby skierować kamerę na Północ (N)">
+    <div id="compassDial">
+      <div id="compassNeedle">
+        <span style="color:#dc2626;">▲ N</span>
+        <span style="color:#065f46;">S ▼</span>
+      </div>
+    </div>
+    <div id="compassLabel">000° N</div>
+  </aside>
+
+  <div id="crosshair"></div>
+  <div id="measureHud">
+    Tryb pomiaru: <strong id="hudModeLabel">Odległość (m)</strong> · LPM dodaje punkt · PPM zamyka pomiar · Klawisz [M] zmienia tryb · Klawisz [I] Właściwości GISPoly
+  </div>
+
+  <div id="blocker">
+    <div id="instructions">
+      <h2>Kliknij, aby eksplorować w 3D (GISPoly)</h2>
+      <p>Wybierz plik <strong>.geojson</strong> w pasku powyżej, aby automatycznie wczytać warstwy w układzie zgodnym z QGIS</p>
+      <p>Ruch: <strong>W, A, S, D</strong> · Latanie: <strong>Spacja / E (góra), Shift / Q (dół)</strong></p>
+      <p>Właściwości GISPoly (Etykiety 3D z properties, Wynoszenie z atrybutu, Kolory, Cienie, Pomiary): klawisz <strong>I</strong></p>
+    </div>
+  </div>
+
+  <div id="inventoryModal">
+    <div class="inv-card">
+      <div class="inv-header">
+        <span>Właściwości GISPoly (Klawisz I) — Kolory, Cienie 3D, Pomiary, Warstwy, Etykiety 3D i Wynoszenie</span>
+        <button id="closeInvBtn">Wróć do 3D [I]</button>
+      </div>
+      <div class="inv-tabs">
+        <button class="inv-tab active" id="tabColorsBtn">1. Kolory Warstw</button>
+        <button class="inv-tab" id="tabMeasureBtn">2. Pomiar (Odległość / Powierzchnia)</button>
+        <button class="inv-tab" id="tabLayersBtn">3. Warstwy & Etykiety (<span id="layerCountBadge">0</span>)</button>
+      </div>
+
+      <div class="inv-body" id="tabColorsContent">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:12px;">
+          <div class="color-box">
+            <span>Cienie 3D w scenie:</span>
+            <button type="button" id="toggleShadowsBtn">Włączone</button>
+          </div>
+          <div class="color-box">
+            <span>Kolor płaszczyzny terenu (globalny):</span>
+            <input type="color" id="groundColorPicker" value="#d1fae5" />
+          </div>
+        </div>
+        <p style="font-size:0.82rem;color:#166534;margin-bottom:10px;">
+          Próbniki kolorów (Boki, Góra, Wypełnienie, Obrys, Linie, Punkty) dopasowują się automatycznie do geometrii w warstwie:
+        </p>
+        <div id="perLayerColorsContainer"></div>
+      </div>
+
+      <div class="inv-body" id="tabMeasureContent" style="display:none;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+          <button id="modeDistBtn">Tryb: Pomiar Odległości (m)</button>
+          <button id="modeAreaBtn" class="secondary">Tryb: Pomiar Powierzchni (m²)</button>
+          <button id="clearMeasureBtn" class="danger" style="margin-left:auto;">Wyczyść pomiary [C]</button>
+        </div>
+        <label style="font-size:0.85rem;font-weight:600;display:block;margin-bottom:10px;cursor:pointer;">
+          <input type="checkbox" id="vertexSnapCheckbox" checked />
+          Przyciągaj celownik do wierzchołków brył, obszarów, linii i punktów (Vertex Snap)
+        </label>
+        <div id="measureHistoryList" style="font-family:monospace;font-size:0.8rem;background:#f8fefa;padding:12px;border-radius:10px;border:1px solid #bbf7d0;max-height:240px;overflow-y:auto;">
+          Brak zapisanych pomiarów. Zamknij Właściwości GISPoly [I] i kliknij LPM na wierzchołek lub ścianę w 3D.
+        </div>
+      </div>
+
+      <div class="inv-body" id="tabLayersContent" style="display:none;">
+        <p style="font-size:0.83rem;color:#166534;margin-bottom:12px;">
+          Wszystkie warstwy używają wspólnego punktu odniesienia pierwszej warstwy (zgodność 1:1 z QGIS). Włącz etykiety 3D lub wynoszenie wysokości z atrybutu i operacji matematycznej.
+        </p>
+        <div id="layersContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+    import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+    const isLocalNonBackendPort =
+      (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+      window.location.port !== '8000' &&
+      window.location.port !== '3000';
+    const API_URL = (window.location.protocol === 'file:' || isLocalNonBackendPort)
+      ? 'http://127.0.0.1:8000/process-geojson'
+      : '/process-geojson';
+    const IS_STATIC_HOST = /.(netlify.app|github.io|pages.dev|vercel.app)$/i.test(window.location.hostname);
+
+    const LAYER_PALETTES = [
+      { name: 'Szmaragdowy GIS', wall: '#a7f3d0', roof: '#34d399', line: '#10b981', point: '#059669', edge: '#047857' },
+      { name: 'Błękit Geodezyjny', wall: '#bae6fd', roof: '#38bdf8', line: '#0284c7', point: '#0369a1', edge: '#0369a1' },
+      { name: 'Bursztyn Miejski', wall: '#fde68a', roof: '#f59e0b', line: '#d97706', point: '#b45309', edge: '#b45309' },
+      { name: 'Koral Termiczny', wall: '#fecdd3', roof: '#fb7185', line: '#e11d48', point: '#be123c', edge: '#be123c' },
+      { name: 'Fiolet LiDAR', wall: '#ddd6fe', roof: '#a78bfa', line: '#7c3aed', point: '#6d28d9', edge: '#6d28d9' }
+    ];
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xe6f7ed);
+    scene.fog = new THREE.Fog(0xe6f7ed, 600, 6500);
+
+    const MIN_EYE_HEIGHT = 2.0;
+    const PLAYER_RADIUS = 0.95;
+    const SNAP_RADIUS = 1.65;
+    const DEFAULT_LABEL_MAX_DIST = 2500;
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.25, 15000);
+    camera.position.set(0, MIN_EYE_HEIGHT, 28);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const labelRenderer = new CSS2DRenderer();
+    labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    labelRenderer.domElement.style.position = 'fixed';
+    labelRenderer.domElement.style.top = '0';
+    labelRenderer.domElement.style.left = '0';
+    labelRenderer.domElement.style.pointerEvents = 'none';
+    labelRenderer.domElement.style.zIndex = '10';
+    document.body.appendChild(labelRenderer.domElement);
+
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0xd1fae5,
+      roughness: 0.9,
+      polygonOffset: true,
+      polygonOffsetFactor: 4,
+      polygonOffsetUnits: 4
+    });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(10000, 10000), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.15;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const grid = new THREE.GridHelper(10000, 250, 0x34d399, 0xa7f3d0);
+    grid.position.y = -0.06;
+    scene.add(grid);
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xbbf7d0, 0.55));
+
+    const sunOffset = new THREE.Vector3(110, 190, 85);
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 2.15);
+    dirLight.position.copy(sunOffset);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 650;
+    const shadowBound = 180;
+    dirLight.shadow.camera.left = -shadowBound;
+    dirLight.shadow.camera.right = shadowBound;
+    dirLight.shadow.camera.top = shadowBound;
+    dirLight.shadow.camera.bottom = -shadowBound;
+    dirLight.shadow.bias = -0.0006;
+    dirLight.shadow.normalBias = 0.035;
+    scene.add(dirLight);
+    scene.add(dirLight.target);
+
+    let shadowsEnabled = true;
+
+    document.getElementById('groundColorPicker').addEventListener('input', (e) => {
+      groundMat.color.set(e.target.value);
+    });
+
+    const toggleShadowsBtn = document.getElementById('toggleShadowsBtn');
+    toggleShadowsBtn.addEventListener('click', () => {
+      shadowsEnabled = !shadowsEnabled;
+      renderer.shadowMap.enabled = shadowsEnabled;
+      renderer.shadowMap.needsUpdate = true;
+      dirLight.castShadow = shadowsEnabled;
+      if (dirLight.shadow && dirLight.shadow.map) {
+        dirLight.shadow.map.dispose();
+        dirLight.shadow.map = null;
+      }
+      ground.receiveShadow = shadowsEnabled;
+      groundMat.needsUpdate = true;
+      toggleShadowsBtn.textContent = shadowsEnabled ? 'Włączone' : 'Wyłączone';
+      toggleShadowsBtn.className = shadowsEnabled ? '' : 'secondary';
+      scene.traverse((node) => {
+        if (node.isMesh) {
+          const isFlat = Boolean(node.userData && node.userData.isFlatSurface);
+          if (node !== ground) {
+            node.castShadow = shadowsEnabled && !isFlat;
+          }
+          node.receiveShadow = shadowsEnabled;
+          if (Array.isArray(node.material)) {
+            node.material.forEach((m) => { m.needsUpdate = true; });
+          } else if (node.material) {
+            node.material.needsUpdate = true;
+          }
+        }
+      });
+    });
+
+    const masterLayersGroup = new THREE.Group();
+    scene.add(masterLayersGroup);
+
+    const layers = [];
+    let buildingColliders = [];
+    let snapVertices = [];
+    let activeLabels = [];
+    let refCentroid = { lon: 21.0061, lat: 52.2299 };
+
+    function parseFlexibleNumber(raw, fallback = 0) {
+      if (raw === null || raw === undefined) return fallback;
+      if (typeof raw === 'number') return Number.isFinite(raw) ? raw : fallback;
+      const cleaned = String(raw).trim().replace(',', '.').replace(/\s*m$/i, '');
+      if (!cleaned) return fallback;
+      const num = Number(cleaned);
+      return Number.isFinite(num) ? num : fallback;
+    }
+
+    function formatLabelAttributeValue(rawVal) {
+      if (rawVal === null || rawVal === undefined) return null;
+      if (typeof rawVal === 'number') {
+        if (!Number.isFinite(rawVal)) return null;
+        return String(rawVal);
+      }
+      if (typeof rawVal === 'boolean') return String(rawVal);
+      const text = String(rawVal).trim();
+      if (text === '' || ['null', 'none', 'nan', 'undefined'].includes(text.toLowerCase())) {
+        return null;
+      }
+      return text;
+    }
+
+    function applyAttributeMathOperation(attrValue, op, operand) {
+      const safeAttr = Number.isFinite(attrValue) ? attrValue : 0;
+      const safeOperand = Number.isFinite(operand) ? operand : 1;
+      let res = safeAttr;
+      switch (op) {
+        case 'mul': res = safeAttr * safeOperand; break;
+        case 'div': res = Math.abs(safeOperand) < 1e-9 ? 0 : safeAttr / safeOperand; break;
+        case 'add': res = safeAttr + safeOperand; break;
+        case 'sub': res = safeAttr - safeOperand; break;
+        case 'pow': res = Math.pow(safeAttr, safeOperand); break;
+        default: res = safeAttr; break;
+      }
+      if (!Number.isFinite(res)) return 0;
+      return Math.max(-5000, Math.min(5000, res));
+    }
+
+    function computeFeatureExtrusionHeight(f, layer, cat) {
+      const useAttrMode = Boolean(layer.heightFromAttribute && layer.heightAttribute);
+      if (useAttrMode) {
+        const rawProp = f.properties ? f.properties[layer.heightAttribute] : undefined;
+        const parsedAttr = parseFlexibleNumber(rawProp, 0);
+        const mathVal = applyAttributeMathOperation(parsedAttr, layer.heightMathOp || 'none', layer.heightMathOperand ?? 1);
+        const finalH = mathVal * layer.heightScale + layer.heightOffset;
+        if (finalH <= 0.01) return { isExtruded: false, height: 0 };
+        return { isExtruded: true, height: Math.max(0.25, finalH) };
+      }
+
+      if (cat === 'area') {
+        if (layer.heightOffset <= 0) return { isExtruded: false, height: 0 };
+        return { isExtruded: true, height: Math.max(0.25, layer.heightOffset * layer.heightScale) };
+      }
+      if (cat === 'line') {
+        const hasExplicitLineH = Boolean(f.has_height && Number(f.height) > 0);
+        if (!hasExplicitLineH && layer.heightOffset <= 0) return { isExtruded: false, height: 0 };
+        const rawLineH = hasExplicitLineH ? Number(f.height) : 0;
+        const h = rawLineH * layer.heightScale + layer.heightOffset;
+        if (h <= 0.01) return { isExtruded: false, height: 0 };
+        return { isExtruded: true, height: Math.max(0.25, h) };
+      }
+      const baseH = Number(f.height) > 0 ? Number(f.height) : 9.0;
+      return { isExtruded: true, height: Math.max(0.25, baseH * layer.heightScale + layer.heightOffset) };
+    }
+
+    function classifyFeature(f) {
+      if (f.category === 'solid' || f.category === 'area' || f.category === 'line' || f.category === 'point') {
+        return f.category;
+      }
+      if (f.geom_type === 'Point') return 'point';
+      if (f.geom_type === 'LineString') return 'line';
+      const hasH = typeof f.has_height === 'boolean' ? f.has_height : Number(f.height) > 0;
+      return hasH ? 'solid' : 'area';
+    }
+
+    function getPolygonCentroid2D(ring) {
+      if (!ring || ring.length === 0) return [0, 0];
+      if (ring.length < 3) return [ring[0][0], ring[0][1]];
+      let signedArea = 0, cx = 0, cy = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const [x0, y0] = ring[i];
+        const [x1, y1] = ring[(i + 1) % ring.length];
+        const cross = x0 * y1 - x1 * y0;
+        signedArea += cross;
+        cx += (x0 + x1) * cross;
+        cy += (y0 + y1) * cross;
+      }
+      if (Math.abs(signedArea) > 1e-5) {
+        const f = 1 / (3 * signedArea);
+        return [cx * f, cy * f];
+      }
+      let ax = 0, ay = 0;
+      ring.forEach(([x, y]) => { ax += x; ay += y; });
+      return [ax / ring.length, ay / ring.length];
+    }
+
+    function getPolylineMidpoint2D(coords) {
+      if (!coords || coords.length === 0) return [0, 0];
+      if (coords.length === 1) return [coords[0][0], coords[0][1]];
+      let total = 0;
+      const lens = [];
+      for (let i = 0; i < coords.length - 1; i++) {
+        const l = Math.hypot(coords[i + 1][0] - coords[i][0], coords[i + 1][1] - coords[i][1]);
+        lens.push(l);
+        total += l;
+      }
+      if (total <= 1e-6) return [coords[0][0], coords[0][1]];
+      const half = total * 0.5;
+      let acc = 0;
+      for (let i = 0; i < lens.length; i++) {
+        if (acc + lens[i] >= half && lens[i] > 1e-6) {
+          const t = (half - acc) / lens[i];
+          return [
+            coords[i][0] + (coords[i + 1][0] - coords[i][0]) * t,
+            coords[i][1] + (coords[i + 1][1] - coords[i][1]) * t
+          ];
+        }
+        acc += lens[i];
+      }
+      return coords[Math.floor(coords.length / 2)];
+    }
+
+    function createCSS2DLabel(text, x, y, z) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      div.style.cssText = 'background:rgba(6,46,34,0.92);color:#ecfdf5;border:1px solid rgba(52,211,153,0.78);border-radius:6px;padding:2px 7px;font-family:monospace;font-size:11px;font-weight:600;white-space:nowrap;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,0.32);';
+      const obj = new CSS2DObject(div);
+      obj.position.set(x, y, z);
+      return obj;
+    }
+
+    function getLayerDynamicMeta(layer) {
+      let solidCount = 0, areaCount = 0, lineCount = 0, pointCount = 0;
+      let attrExtrudedAreasCount = 0;
+      const useAttrMode = Boolean(layer.heightFromAttribute && layer.heightAttribute);
+
+      layer.features.forEach((f) => {
+        const cat = classifyFeature(f);
+        if (cat === 'solid') solidCount++;
+        else if (cat === 'area') {
+          areaCount++;
+          if (useAttrMode && computeFeatureExtrusionHeight(f, layer, 'area').isExtruded) {
+            attrExtrudedAreasCount++;
+          }
+        }
+        else if (cat === 'line') lineCount++;
+        else if (cat === 'point') pointCount++;
+      });
+
+      const areasExtrudedBySlider = !useAttrMode && areaCount > 0 && layer.heightOffset > 0;
+      const extrudedAreaTotal = useAttrMode ? attrExtrudedAreasCount : (areasExtrudedBySlider ? areaCount : 0);
+      const effSolids = solidCount + extrudedAreaTotal;
+      const effAreas = Math.max(0, areaCount - extrudedAreaTotal);
+
+      const parts = [];
+      if (effSolids > 0) parts.push(`Bryły: ${effSolids}`);
+      if (effAreas > 0) parts.push(`Obszary: ${effAreas}`);
+      if (lineCount > 0) parts.push(`Linie: ${lineCount}`);
+      if (pointCount > 0) parts.push(`Punkty: ${pointCount}`);
+
+      const countersText = parts.length > 0 ? `(${parts.join(', ')})` : '(Brak obiektów)';
+
+      return {
+        solidCount,
+        areaCount,
+        lineCount,
+        pointCount,
+        effSolids,
+        effAreas,
+        areasExtruded: extrudedAreaTotal > 0,
+        countersText,
+        showBoki: effSolids > 0,
+        showGora: effSolids > 0,
+        showWypelnienie: effAreas > 0,
+        showObrys: effSolids > 0 || effAreas > 0,
+        showLinie: lineCount > 0,
+        showPunkty: pointCount > 0,
+        showHeightOffset: (solidCount > 0 || areaCount > 0 || lineCount > 0),
+        showHeightScale: (solidCount > 0 || areaCount > 0 || useAttrMode)
+      };
+    }
+
+    function buildCirclePolygonXZ(cx, cz, radius, segments = 12) {
+      const ring = [];
+      for (let i = 0; i < segments; i++) {
+        const angle = (i / segments) * Math.PI * 2;
+        ring.push([cx + Math.cos(angle) * radius, cz + Math.sin(angle) * radius]);
+      }
+      return ring;
+    }
+
+    function buildRibbonPolygonFromLine(coords, width = 1.2) {
+      if (!coords || coords.length < 2) return [];
+      const halfW = Math.max(0.15, width / 2);
+      const leftPts = [];
+      const rightPts = [];
+      for (let i = 0; i < coords.length; i++) {
+        const curr = coords[i];
+        const prev = i > 0 ? coords[i - 1] : curr;
+        const next = i < coords.length - 1 ? coords[i + 1] : curr;
+        const dx = next[0] - prev[0];
+        const dy = next[1] - prev[1];
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        leftPts.push([curr[0] + nx * halfW, curr[1] + ny * halfW]);
+        rightPts.unshift([curr[0] - nx * halfW, curr[1] - ny * halfW]);
+      }
+      return [...leftPts, ...rightPts, leftPts[0]];
+    }
+
+    function updateSceneMeshesOnly() {
+      while (masterLayersGroup.children.length > 0) {
+        const c = masterLayersGroup.children[0];
+        c.traverse((n) => {
+          if (n instanceof CSS2DObject && n.element && n.element.parentNode) {
+            n.element.parentNode.removeChild(n.element);
+          }
+          if (n.geometry) n.geometry.dispose();
+          if (n.material) {
+            if (Array.isArray(n.material)) n.material.forEach((m) => m.dispose());
+            else n.material.dispose();
+          }
+        });
+        masterLayersGroup.remove(c);
+      }
+      buildingColliders = [];
+      snapVertices = [];
+      activeLabels = [];
+
+      const gx = masterLayersGroup.position.x;
+      const gz = masterLayersGroup.position.z;
+
+      layers.forEach((layer, layerIdx) => {
+        if (!layer.visible) return;
+        const layerGroup = new THREE.Group();
+        layerGroup.position.set(layer.offsetX, 0, layer.offsetZ);
+        const layerBaseLift = layerIdx * 0.045;
+        let flatAreaSeq = 0;
+        let flatLineSeq = 0;
+        const shouldShowLabels = Boolean(layer.labelsEnabled && layer.labelAttribute);
+        const maxDist = Math.max(20, Number(layer.labelMaxDistance) || DEFAULT_LABEL_MAX_DIST);
+        const maxDistSq = maxDist * maxDist;
+
+        function maybeAddLabel(f, lx, labelY, ly) {
+          if (!shouldShowLabels) return;
+          if (f.is_primary_part === false) return;
+          const rawVal = f.properties ? f.properties[layer.labelAttribute] : undefined;
+          const text = formatLabelAttributeValue(rawVal);
+          if (text === null) return;
+          const labelObj = createCSS2DLabel(text, lx, labelY, -ly);
+          layerGroup.add(labelObj);
+          activeLabels.push({
+            obj: labelObj,
+            worldPos: new THREE.Vector3(lx + gx + layer.offsetX, labelY, -ly + gz + layer.offsetZ),
+            maxDistSq
+          });
+        }
+
+        const wallMat = new THREE.MeshStandardMaterial({
+          color: layer.colors.wall,
+          roughness: 0.45,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1
+        });
+        const roofMat = new THREE.MeshStandardMaterial({
+          color: layer.colors.roof,
+          roughness: 0.65,
+          side: THREE.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1
+        });
+        const flatAreaMat = new THREE.MeshStandardMaterial({
+          color: layer.colors.roof,
+          roughness: 0.72,
+          side: THREE.FrontSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -1 - layerIdx,
+          polygonOffsetUnits: -2 - layerIdx * 2
+        });
+        const lineMat = new THREE.MeshStandardMaterial({
+          color: layer.colors.line,
+          roughness: 0.5,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1
+        });
+        const flatLineMat = new THREE.LineBasicMaterial({ color: layer.colors.line });
+        const pointMat = new THREE.MeshStandardMaterial({
+          color: layer.colors.point || '#059669',
+          roughness: 0.3,
+          metalness: 0.15
+        });
+        const edgeMat = new THREE.LineBasicMaterial({ color: layer.colors.edge });
+
+        layer.features.forEach((f) => {
+          const rawCoords = f.coordinates;
+          if (!rawCoords || rawCoords.length === 0) return;
+
+          const cat = classifyFeature(f);
+
+          // 1. PUNKTY (Point / MultiPoint) — Walec 3D (CylinderGeometry) + Kolizje 3D
+          if (cat === 'point') {
+            const pt = rawCoords[0];
+            if (!pt || pt.length < 2) return;
+            const lx = pt[0], ly = pt[1];
+            const useAttrMode = Boolean(layer.heightFromAttribute && layer.heightAttribute);
+            const baseY = layer.baseElevation + layerBaseLift;
+            let cylH = Math.max(0.4, (Number(f.height) > 0 ? Number(f.height) : 2.4) * layer.heightScale + layer.heightOffset);
+            if (useAttrMode) {
+              const rawProp = f.properties ? f.properties[layer.heightAttribute] : undefined;
+              const parsedAttr = parseFlexibleNumber(rawProp, 0);
+              const mathVal = applyAttributeMathOperation(parsedAttr, layer.heightMathOp || 'none', layer.heightMathOperand ?? 1);
+              cylH = Math.max(0.4, mathVal * layer.heightScale + layer.heightOffset);
+            }
+            const topY = baseY + cylH;
+            const cylRadius = 0.55;
+
+            const cylGeo = new THREE.CylinderGeometry(cylRadius, cylRadius, cylH, 24);
+            const cylMesh = new THREE.Mesh(cylGeo, pointMat);
+            cylMesh.position.set(lx, baseY + cylH * 0.5, -ly);
+            cylMesh.castShadow = shadowsEnabled;
+            cylMesh.receiveShadow = shadowsEnabled;
+            layerGroup.add(cylMesh);
+
+            const cylEdges = new THREE.LineSegments(new THREE.EdgesGeometry(cylGeo, 28), edgeMat);
+            cylEdges.position.set(lx, baseY + cylH * 0.5, -ly);
+            layerGroup.add(cylEdges);
+
+            maybeAddLabel(f, lx, topY + 0.9, ly);
+
+            const wx = lx + gx + layer.offsetX;
+            const wz = -ly + gz + layer.offsetZ;
+            buildingColliders.push({
+              worldRing: buildCirclePolygonXZ(wx, wz, cylRadius, 12),
+              baseY,
+              topY,
+              minX: wx - cylRadius,
+              maxX: wx + cylRadius,
+              minZ: wz - cylRadius,
+              maxZ: wz + cylRadius
+            });
+            snapVertices.push(new THREE.Vector3(wx, topY, wz));
+            snapVertices.push(new THREE.Vector3(wx, baseY, wz));
+            return;
+          }
+
+          if (rawCoords.length < 2) return;
+
+          const isLine = cat === 'line';
+          const extrusionInfo = computeFeatureExtrusionHeight(f, layer, cat);
+
+          // 2. LINIE PŁASKIE (domyślnie bez sztucznego poszerzania)
+          if (isLine && !extrusionInfo.isExtruded) {
+            const lineStepY = (flatLineSeq % 19) * 0.0015;
+            flatLineSeq++;
+            const baseY = layer.baseElevation + layerBaseLift + 0.12 + lineStepY;
+            const pts3D = rawCoords.map(([lx, ly]) => new THREE.Vector3(lx, baseY, -ly));
+            const flatLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts3D), flatLineMat);
+            flatLine.renderOrder = 3 + layerIdx;
+            layerGroup.add(flatLine);
+
+            const [midX, midY] = getPolylineMidpoint2D(rawCoords);
+            maybeAddLabel(f, midX, baseY + 0.75, midY);
+
+            rawCoords.forEach(([lx, ly]) => {
+              snapVertices.push(new THREE.Vector3(lx + gx + layer.offsetX, baseY, -ly + gz + layer.offsetZ));
+            });
+            return;
+          }
+
+          // 3. OBSZARY PŁASKIE (gdy brak ekstruzji)
+          if (cat === 'area' && !extrusionInfo.isExtruded) {
+            if (rawCoords.length < 3) return;
+            const shape = new THREE.Shape();
+            shape.moveTo(rawCoords[0][0], rawCoords[0][1]);
+            for (let i = 1; i < rawCoords.length; i++) {
+              shape.lineTo(rawCoords[i][0], rawCoords[i][1]);
+            }
+            const areaStepY = (flatAreaSeq % 23) * 0.0018;
+            flatAreaSeq++;
+            const baseY = layer.baseElevation + layerBaseLift + 0.06 + areaStepY;
+            const flatGeo = new THREE.ShapeGeometry(shape);
+            const flatMesh = new THREE.Mesh(flatGeo, flatAreaMat);
+            flatMesh.rotation.x = -Math.PI / 2;
+            flatMesh.position.y = baseY;
+            flatMesh.castShadow = false;
+            flatMesh.receiveShadow = shadowsEnabled;
+            flatMesh.userData.isFlatSurface = true;
+            flatMesh.renderOrder = 1 + layerIdx;
+            layerGroup.add(flatMesh);
+
+            const loopPts = rawCoords.map(([x, y]) => new THREE.Vector3(x, y, 0.018));
+            loopPts.push(new THREE.Vector3(rawCoords[0][0], rawCoords[0][1], 0.018));
+            const outline = new THREE.Line(new THREE.BufferGeometry().setFromPoints(loopPts), edgeMat);
+            outline.rotation.x = -Math.PI / 2;
+            outline.position.y = baseY;
+            outline.renderOrder = 2 + layerIdx;
+            layerGroup.add(outline);
+
+            const [cx, cy] = getPolygonCentroid2D(rawCoords);
+            maybeAddLabel(f, cx, baseY + 0.85, cy);
+
+            rawCoords.forEach(([lx, ly]) => {
+              snapVertices.push(new THREE.Vector3(lx + gx + layer.offsetX, baseY, -ly + gz + layer.offsetZ));
+            });
+            return;
+          }
+
+          // 4. BRYŁY 3D (oraz Obszary/Linie wyniesione suwakiem lub z atrybutu)
+          const ring2D = isLine
+            ? buildRibbonPolygonFromLine(rawCoords, f.width || 1.2)
+            : rawCoords;
+
+          if (ring2D.length < 3) return;
+
+          const extrudedHeight = extrusionInfo.height;
+          const baseY = layer.baseElevation + layerBaseLift + (isLine ? 0.025 : 0);
+          const topY = baseY + extrudedHeight;
+
+          const shape = new THREE.Shape();
+          shape.moveTo(ring2D[0][0], ring2D[0][1]);
+          for (let i = 1; i < ring2D.length; i++) {
+            shape.lineTo(ring2D[i][0], ring2D[i][1]);
+          }
+
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: extrudedHeight, bevelEnabled: false });
+          const mesh = new THREE.Mesh(geo, isLine ? [lineMat, lineMat] : [roofMat, wallMat]);
+          mesh.rotation.x = -Math.PI / 2;
+          mesh.position.y = baseY;
+          mesh.castShadow = shadowsEnabled;
+          mesh.receiveShadow = shadowsEnabled;
+          layerGroup.add(mesh);
+
+          const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 22), isLine ? flatLineMat : edgeMat);
+          edges.rotation.x = -Math.PI / 2;
+          edges.position.y = baseY;
+          layerGroup.add(edges);
+
+          if (isLine) {
+            const [midX, midY] = getPolylineMidpoint2D(rawCoords);
+            maybeAddLabel(f, midX, topY + 0.75, midY);
+          } else {
+            const [cx, cy] = getPolygonCentroid2D(ring2D);
+            maybeAddLabel(f, cx, topY + 0.9, cy);
+          }
+
+          const worldRing = [];
+          let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          ring2D.forEach(([lx, ly]) => {
+            const wx = lx + gx + layer.offsetX;
+            const wz = -ly + gz + layer.offsetZ;
+            worldRing.push([wx, wz]);
+            if (wx < minX) minX = wx;
+            if (wx > maxX) maxX = wx;
+            if (wz < minZ) minZ = wz;
+            if (wz > maxZ) maxZ = wz;
+            snapVertices.push(new THREE.Vector3(wx, baseY, wz));
+            snapVertices.push(new THREE.Vector3(wx, topY, wz));
+          });
+
+          buildingColliders.push({ worldRing, baseY, topY, minX, maxX, minZ, maxZ });
+        });
+
+        masterLayersGroup.add(layerGroup);
+      });
+
+      const activeCount = layers.filter((l) => l.visible).length;
+      document.getElementById('statusText').textContent = `Warstwy: ${layers.length} (Aktywne: ${activeCount})`;
+      document.getElementById('layerCountBadge').textContent = String(layers.length);
+    }
+
+    function rebuildAllLayersAndColliders() {
+      updateSceneMeshesOnly();
+      renderLayersAndColorsUI();
+    }
+
+    function buildDynamicColorSlotsHTML(layer, meta) {
+      const slots = [];
+      if (meta.showBoki) {
+        slots.push(`<label class="color-box"><span>Boki:</span><input type="color" value="${layer.colors.wall}" data-id="${layer.id}" data-key="wall" class="layer-color-input" /></label>`);
+      }
+      if (meta.showGora) {
+        slots.push(`<label class="color-box"><span>Góra:</span><input type="color" value="${layer.colors.roof}" data-id="${layer.id}" data-key="roof" class="layer-color-input" /></label>`);
+      }
+      if (meta.showWypelnienie) {
+        slots.push(`<label class="color-box"><span>Wypełnienie:</span><input type="color" value="${layer.colors.roof}" data-id="${layer.id}" data-key="roof" class="layer-color-input" /></label>`);
+      }
+      if (meta.showObrys) {
+        slots.push(`<label class="color-box"><span>Obrys:</span><input type="color" value="${layer.colors.edge}" data-id="${layer.id}" data-key="edge" class="layer-color-input" /></label>`);
+      }
+      if (meta.showLinie) {
+        slots.push(`<label class="color-box"><span>Linie:</span><input type="color" value="${layer.colors.line}" data-id="${layer.id}" data-key="line" class="layer-color-input" /></label>`);
+      }
+      if (meta.showPunkty) {
+        slots.push(`<label class="color-box"><span>Punkty:</span><input type="color" value="${layer.colors.point || '#059669'}" data-id="${layer.id}" data-key="point" class="layer-color-input" /></label>`);
+      }
+      return `<div class="layer-colors-grid">${slots.join('')}</div>`;
+    }
+
+    function buildLabelsControlsHTML(layer) {
+      const keys = layer.propertyKeys || [];
+      const optionsHTML = ['<option value="">Brak / Ukryj</option>']
+        .concat(keys.map((k) => `<option value="${k}" ${layer.labelsEnabled && layer.labelAttribute === k ? 'selected' : ''}>${k}</option>`))
+        .join('');
+      const isOn = Boolean(layer.labelsEnabled && layer.labelAttribute);
+      const maxDist = Math.max(20, Number(layer.labelMaxDistance) || DEFAULT_LABEL_MAX_DIST);
+      const maxSlider = Math.max(5000, Math.ceil(maxDist * 1.25));
+      return `
+        <div class="labels-row">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <strong>Etykiety 3D (properties):</strong>
+              <button type="button" class="${isOn ? '' : 'secondary'} toggle-labels-btn" data-id="${layer.id}" style="margin-left:6px;padding:4px 10px;font-size:0.74rem;">
+                ${isOn ? 'Włączone' : 'Wyłączone'}
+              </button>
+            </div>
+            <div>
+              <span>Pole:</span>
+              <select class="label-attr-select" data-id="${layer.id}">
+                ${optionsHTML}
+              </select>
+            </div>
+          </div>
+          ${isOn ? `
+            <div>
+              <div class="slider-label-row">
+                <span>Zasięg widoczności etykiet (bez limitu obiektów):</span>
+                <div>
+                  <input type="text" inputmode="decimal" value="${maxDist}" data-id="${layer.id}" class="num-input label-dist-num" />
+                  <span>m</span>
+                </div>
+              </div>
+              <input type="range" min="50" max="${maxSlider}" step="50" value="${maxDist}" data-id="${layer.id}" class="label-dist-slider" style="width:100%;" />
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function buildAttributeHeightControlsHTML(layer) {
+      const keys = layer.propertyKeys || [];
+      const isAttrOn = Boolean(layer.heightFromAttribute);
+      const optionsHTML = ['<option value="">-- Wybierz kolumnę --</option>']
+        .concat(keys.map((k) => `<option value="${k}" ${layer.heightAttribute === k ? 'selected' : ''}>${k}</option>`))
+        .join('');
+      const op = layer.heightMathOp || 'none';
+      const operand = layer.heightMathOperand ?? 1;
+      const opSymbol = op === 'mul' ? '*' : op === 'div' ? '/' : op === 'add' ? '+' : op === 'sub' ? '-' : op === 'pow' ? '^' : '';
+      const attrExpr = op === 'none'
+        ? `props["${layer.heightAttribute || 'kolumna'}"]`
+        : `(props["${layer.heightAttribute || 'kolumna'}"] ${opSymbol} ${operand})`;
+      const scaleStr = layer.heightScale.toFixed(1);
+      const offsetStr = `${layer.heightOffset >= 0 ? '+ ' : '- '}${Math.abs(layer.heightOffset).toFixed(1)}`;
+
+      return `
+        <div class="attr-height-row">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+            <strong>Wysokość 3D z atrybutu i operacji matematycznej:</strong>
+            <button type="button" class="${isAttrOn ? '' : 'secondary'} toggle-attr-height-btn" data-id="${layer.id}" style="padding:4px 10px;font-size:0.74rem;">
+              ${isAttrOn ? 'Aktywne (Z atrybutu)' : 'Wyłączone (Standard)'}
+            </button>
+          </div>
+          ${isAttrOn ? `
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
+              <label style="display:flex;flex-direction:column;gap:3px;">
+                <span>Atrybut wysokości:</span>
+                <select class="height-attr-select" data-id="${layer.id}">${optionsHTML}</select>
+              </label>
+              <label style="display:flex;flex-direction:column;gap:3px;">
+                <span>Operacja matematyczna:</span>
+                <select class="height-op-select" data-id="${layer.id}">
+                  <option value="none" ${op === 'none' ? 'selected' : ''}>Brak operacji</option>
+                  <option value="mul" ${op === 'mul' ? 'selected' : ''}>Mnożenie (*)</option>
+                  <option value="div" ${op === 'div' ? 'selected' : ''}>Dzielenie (/)</option>
+                  <option value="add" ${op === 'add' ? 'selected' : ''}>Dodawanie (+)</option>
+                  <option value="sub" ${op === 'sub' ? 'selected' : ''}>Odejmowanie (-)</option>
+                  <option value="pow" ${op === 'pow' ? 'selected' : ''}>Potęgowanie (^)</option>
+                </select>
+              </label>
+              <label style="display:flex;flex-direction:column;gap:3px;">
+                <span>Wartość (stała):</span>
+                <input type="text" inputmode="decimal" value="${operand}" ${op === 'none' ? 'disabled' : ''} data-id="${layer.id}" class="num-input height-operand-num" style="width:100%;" />
+              </label>
+            </div>
+            <div style="font-family:monospace;font-size:0.72rem;background:#dcfce7;padding:5px 8px;border-radius:6px;border:1px solid #86efac;">
+              Wzór: Wys. 3D = (${attrExpr} * ${scaleStr}) ${offsetStr} m (fallback = 0m)
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderLayersAndColorsUI() {
+      const layersContainer = document.getElementById('layersContainer');
+      const colorsContainer = document.getElementById('perLayerColorsContainer');
+
+      if (layers.length === 0) {
+        const emptyHtml = '<div style="padding:12px;background:#f8fefa;border-radius:10px;border:1px solid #bbf7d0;">Brak wczytanych warstw. Wybierz plik .geojson w pasku górnym, aby automatycznie wczytać obiekty.</div>';
+        layersContainer.innerHTML = emptyHtml;
+        colorsContainer.innerHTML = emptyHtml;
+        return;
+      }
+
+      layersContainer.innerHTML = '';
+      colorsContainer.innerHTML = '';
+
+      layers.forEach((layer) => {
+        const meta = getLayerDynamicMeta(layer);
+        const colorSlotsHTML = buildDynamicColorSlotsHTML(layer, meta);
+        const labelsControlsHTML = buildLabelsControlsHTML(layer);
+        const attrHeightControlsHTML = buildAttributeHeightControlsHTML(layer);
+
+        const cCard = document.createElement('div');
+        cCard.className = 'layer-item';
+        cCard.innerHTML = `
+          <div class="layer-row-top">
+            <div>
+              <strong>${layer.name}</strong>
+              <span class="layer-counters-badge" data-id="${layer.id}" style="font-size:0.78rem;color:#15803d;font-weight:700;margin-left:6px;">${meta.countersText}</span>
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              ${LAYER_PALETTES.map((p, pIdx) => `
+                <button class="secondary preset-btn" data-id="${layer.id}" data-pidx="${pIdx}" style="padding:4px 8px;font-size:0.72rem;">
+                  ${p.name}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          ${colorSlotsHTML}
+          ${labelsControlsHTML}
+        `;
+        colorsContainer.appendChild(cCard);
+
+        const sliders = [];
+        if (meta.showHeightOffset) {
+          const baseMinOffset = (meta.solidCount === 0 && meta.areaCount > 0 && !layer.heightFromAttribute) ? 0 : -8;
+          const minOffset = Math.min(baseMinOffset, Math.floor(layer.heightOffset - 10));
+          const maxOffset = Math.max(60, Math.ceil(layer.heightOffset + 20));
+          sliders.push(`
+            <div>
+              <div class="slider-label-row">
+                <span>Dodatkowa wys.:</span>
+                <div>
+                  <input type="text" inputmode="decimal" value="${layer.heightOffset}" data-id="${layer.id}" class="num-input h-offset-num" />
+                  <span>m</span>
+                </div>
+              </div>
+              <input type="range" min="${minOffset}" max="${maxOffset}" step="0.5" value="${layer.heightOffset}" data-id="${layer.id}" class="h-offset-slider" style="width:100%;" />
+            </div>
+          `);
+        }
+        if (meta.showHeightScale) {
+          const minScale = Math.min(0.2, Math.floor(layer.heightScale * 10) / 10);
+          const maxScale = Math.max(3.0, Math.ceil((layer.heightScale + 1) * 10) / 10);
+          sliders.push(`
+            <div>
+              <div class="slider-label-row">
+                <span>Mnożnik wys.:</span>
+                <div>
+                  <input type="text" inputmode="decimal" value="${layer.heightScale.toFixed(1)}" data-id="${layer.id}" class="num-input h-scale-num" />
+                  <span>x</span>
+                </div>
+              </div>
+              <input type="range" min="${minScale}" max="${maxScale}" step="0.1" value="${layer.heightScale}" data-id="${layer.id}" class="h-scale-slider" style="width:100%;" />
+            </div>
+          `);
+        }
+        const minElev = Math.min(0, Math.floor(layer.baseElevation - 10));
+        const maxElev = Math.max(40, Math.ceil(layer.baseElevation + 20));
+        const minOffX = Math.min(-250, Math.floor(layer.offsetX - 50));
+        const maxOffX = Math.max(250, Math.ceil(layer.offsetX + 50));
+        sliders.push(`
+          <div>
+            <div class="slider-label-row">
+              <span>Poziom Y:</span>
+              <div>
+                <input type="text" inputmode="decimal" value="${layer.baseElevation}" data-id="${layer.id}" class="num-input h-elev-num" />
+                <span>m</span>
+              </div>
+            </div>
+            <input type="range" min="${minElev}" max="${maxElev}" step="0.5" value="${layer.baseElevation}" data-id="${layer.id}" class="h-elev-slider" style="width:100%;" />
+          </div>
+          <div>
+            <div class="slider-label-row">
+              <span>Przesunięcie X:</span>
+              <div>
+                <input type="text" inputmode="decimal" value="${layer.offsetX}" data-id="${layer.id}" class="num-input x-offset-num" />
+                <span>m</span>
+              </div>
+            </div>
+            <input type="range" min="${minOffX}" max="${maxOffX}" step="2" value="${layer.offsetX}" data-id="${layer.id}" class="x-offset-slider" style="width:100%;" />
+          </div>
+        `);
+
+        const lCard = document.createElement('div');
+        lCard.className = 'layer-item';
+        lCard.innerHTML = `
+          <div class="layer-row-top">
+            <div>
+              <strong>${layer.name}</strong>
+              <span class="layer-counters-badge" data-id="${layer.id}" style="font-size:0.78rem;color:#15803d;font-weight:700;margin-left:6px;">
+                ${meta.countersText}
+              </span>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="secondary vis-btn" data-id="${layer.id}">${layer.visible ? 'Ukryj' : 'Pokaż'}</button>
+              <button class="danger del-layer" data-id="${layer.id}">Usuń warstwę</button>
+            </div>
+          </div>
+          ${labelsControlsHTML}
+          ${attrHeightControlsHTML}
+          ${colorSlotsHTML}
+          <div class="layer-sliders">
+            ${sliders.join('')}
+          </div>
+        `;
+        layersContainer.appendChild(lCard);
+      });
+
+      document.querySelectorAll('.layer-color-input').forEach((inp) => {
+        inp.addEventListener('click', (e) => e.stopPropagation());
+        inp.addEventListener('mousedown', (e) => e.stopPropagation());
+        inp.addEventListener('input', (e) => {
+          const id = e.target.dataset.id;
+          const key = e.target.dataset.key;
+          const val = e.target.value;
+          const l = layers.find((x) => x.id === id);
+          if (l) {
+            l.colors[key] = val;
+            document.querySelectorAll(`.layer-color-input[data-id="${id}"][data-key="${key}"]`).forEach((other) => {
+              if (other !== e.target) other.value = val;
+            });
+            updateSceneMeshesOnly();
+          }
+        });
+      });
+
+      document.querySelectorAll('.toggle-labels-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const l = layers.find((x) => x.id === e.target.dataset.id);
+          if (l) {
+            l.labelsEnabled = !l.labelsEnabled;
+            if (l.labelsEnabled && !l.labelAttribute && l.propertyKeys && l.propertyKeys.length > 0) {
+              l.labelAttribute = l.propertyKeys[0];
+            }
+            rebuildAllLayersAndColliders();
+          }
+        });
+      });
+
+      document.querySelectorAll('.label-attr-select').forEach((sel) => {
+        sel.addEventListener('change', (e) => {
+          const l = layers.find((x) => x.id === e.target.dataset.id);
+          if (l) {
+            l.labelAttribute = e.target.value;
+            l.labelsEnabled = Boolean(e.target.value);
+            rebuildAllLayersAndColliders();
+          }
+        });
+      });
+
+      document.querySelectorAll('.label-dist-slider').forEach((sl) => {
+        sl.addEventListener('input', (e) => {
+          const l = layers.find((x) => x.id === e.target.dataset.id);
+          if (l) {
+            l.labelMaxDistance = parseFloat(e.target.value);
+            document.querySelectorAll(`.label-dist-num[data-id="${l.id}"]`).forEach((inp) => { inp.value = l.labelMaxDistance; });
+            updateSceneMeshesOnly();
+          }
+        });
+      });
+
+      document.querySelectorAll('.label-dist-num').forEach((inp) => {
+        const commit = (e) => {
+          const l = layers.find((x) => x.id === e.target.dataset.id);
+          if (l) {
+            l.labelMaxDistance = Math.max(20, parseFlexibleNumber(e.target.value, DEFAULT_LABEL_MAX_DIST));
+            rebuildAllLayersAndColliders();
+          }
+        };
+        inp.addEventListener('blur', commit);
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(e); } });
+      });
+
+      document.querySelectorAll('.toggle-attr-height-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const l = layers.find((x) => x.id === e.target.dataset.id);
+          if (l) {
+            l.heightFromAttribute = !l.heightFromAttribute;
+            if (l.heightFromAttribute && !l.heightAttribute && l.propertyKeys && l.propertyKeys.length > 0) {
+              l.heightAttribute = l.propertyKeys[0];
+            }
+            rebuildAllLayersAndColliders();
+          }
+        });
+      });
+
+      document.querySelectorAll('.height-attr-select').forEach((sel) => {
+        sel.addEventListener('change', (e) => {
+          const l = layers.find((x) => x.id === e.target.dataset.id);
+          if (l) {
+            l.heightAttribute = e.target.value;
+            l.heightFromAttribute = Boolean(e.target.value);
+            rebuildAllLayersAndColliders();
+          }
+        });
+      });
+
+      document.querySelectorAll('.height-op-select').forEach((sel) => {
+        sel.addEventListener('change', (e) => {
+          const l = layers.find((x) => x.id === e.target.dataset.id);
+          if (l) {
+            l.heightMathOp = e.target.value;
+            rebuildAllLayersAndColliders();
+          }
+        });
+      });
+
+      document.querySelectorAll('.height-operand-num').forEach((inp) => {
+        const commit = (e) => {
+          const l = layers.find((x) => x.id === e.target.dataset.id);
+          if (l) {
+            l.heightMathOperand = parseFlexibleNumber(e.target.value, 1);
+            rebuildAllLayersAndColliders();
+          }
+        };
+        inp.addEventListener('blur', commit);
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(e); } });
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const l = layers.find((x) => x.id === e.target.dataset.id);
+          const p = LAYER_PALETTES[Number(e.target.dataset.pidx)];
+          if (l && p) {
+            l.colors = { ...p };
+            rebuildAllLayersAndColliders();
+          }
+        });
+      });
+
+      layersContainer.querySelectorAll('.vis-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const l = layers.find((x) => x.id === e.target.dataset.id);
+          if (l) {
+            l.visible = !l.visible;
+            rebuildAllLayersAndColliders();
+          }
+        });
+      });
+
+      layersContainer.querySelectorAll('.del-layer').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const idx = layers.findIndex((x) => x.id === e.target.dataset.id);
+          if (idx !== -1) {
+            layers.splice(idx, 1);
+            rebuildAllLayersAndColliders();
+          }
+        });
+      });
+
+      function bindSliderAndNumericInput(sliderSelector, numSelector, propName, minClamp = -Infinity) {
+        layersContainer.querySelectorAll(sliderSelector).forEach((sl) => {
+          sl.addEventListener('input', (e) => {
+            const l = layers.find((x) => x.id === e.target.dataset.id);
+            if (l) {
+              const wasExtruded = l.heightOffset > 0;
+              l[propName] = Math.max(minClamp, parseFloat(e.target.value));
+              const numEl = layersContainer.querySelector(`${numSelector}[data-id="${l.id}"]`);
+              if (numEl) numEl.value = propName === 'heightScale' ? l[propName].toFixed(1) : l[propName];
+              updateSceneMeshesOnly();
+              if (propName === 'heightOffset' && (wasExtruded !== (l.heightOffset > 0))) {
+                renderLayersAndColorsUI();
+              }
+            }
+          });
+        });
+
+        layersContainer.querySelectorAll(numSelector).forEach((inp) => {
+          const commit = (e) => {
+            const l = layers.find((x) => x.id === e.target.dataset.id);
+            if (l) {
+              l[propName] = Math.max(minClamp, parseFlexibleNumber(e.target.value, l[propName]));
+              rebuildAllLayersAndColliders();
+            }
+          };
+          inp.addEventListener('blur', commit);
+          inp.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commit(e);
+            }
+          });
+        });
+      }
+
+      bindSliderAndNumericInput('.h-offset-slider', '.h-offset-num', 'heightOffset');
+      bindSliderAndNumericInput('.h-scale-slider', '.h-scale-num', 'heightScale', 0.05);
+      bindSliderAndNumericInput('.h-elev-slider', '.h-elev-num', 'baseElevation');
+      bindSliderAndNumericInput('.x-offset-slider', '.x-offset-num', 'offsetX');
+    }
+
+    renderLayersAndColorsUI();
+
+    // Silnik przetwarzania GeoJSON bezpośrednio w przeglądarce (100% kompatybilny z main.py dla Netlify / GitHub Pages)
+    function sanitizeClientProps(rawProps) {
+      const clean = {};
+      if (!rawProps || typeof rawProps !== 'object') return clean;
+      for (const [k, v] of Object.entries(rawProps)) {
+        if (v === null || v === undefined) continue;
+        if (typeof v === 'number') {
+          if (Number.isFinite(v)) clean[k] = v;
+        } else if (typeof v === 'boolean') {
+          clean[k] = v;
+        } else if (typeof v === 'string') {
+          const t = v.trim();
+          if (t !== '') clean[k] = t;
+        } else if (typeof v === 'object') {
+          try {
+            const s = JSON.stringify(v);
+            if (s && s !== '{}' && s !== '[]') clean[k] = s;
+          } catch {}
+        }
+      }
+      return clean;
+    }
+
+    function extractClientExplicitHeight(props, maxCoordZ = 0) {
+      if (props && typeof props === 'object') {
+        const hKeys = ['height', 'wysokosc', 'h', 'ele', 'elevation', 'z', 'building:height', 'min_height'];
+        const lKeys = ['building:levels', 'levels', 'kondygnacje'];
+        const entries = Object.entries(props);
+        for (const tk of hKeys) {
+          const found = entries.find(([k]) => k.toLowerCase() === tk);
+          if (found && found[1] !== null && found[1] !== undefined && String(found[1]).trim() !== '') {
+            const parsed = parseFloat(String(found[1]).replace(/m/gi, '').replace(',', '.').trim());
+            if (Number.isFinite(parsed) && parsed > 0) return { hasHeight: true, height: Number(parsed.toFixed(2)) };
+          }
+        }
+        for (const tk of lKeys) {
+          const found = entries.find(([k]) => k.toLowerCase() === tk);
+          if (found && found[1] !== null && found[1] !== undefined && String(found[1]).trim() !== '') {
+            const parsed = parseFloat(String(found[1]).replace(/m/gi, '').replace(',', '.').trim());
+            if (Number.isFinite(parsed) && parsed > 0) return { hasHeight: true, height: Number((parsed * 3.0).toFixed(2)) };
+          }
+        }
+      }
+      if (Number.isFinite(maxCoordZ) && maxCoordZ > 0) {
+        return { hasHeight: true, height: Number(maxCoordZ.toFixed(2)) };
+      }
+      return { hasHeight: false, height: 0 };
+    }
+
+    function extractClientWidth(props) {
+      if (!props || typeof props !== 'object') return 1.5;
+      for (const k of ['width', 'szerokosc', 'Width', 'lanes']) {
+        const raw = props[k];
+        if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+          const parsed = parseFloat(String(raw).replace(/m/gi, '').replace(',', '.').trim());
+          if (Number.isFinite(parsed) && parsed > 0) {
+            return k.toLowerCase() === 'lanes' ? Number((parsed * 3.0).toFixed(2)) : Number(parsed.toFixed(2));
+          }
+        }
+      }
+      return 1.5;
+    }
+
+    function computeClientShoelaceArea(ring) {
+      if (!ring || ring.length < 3) return 0;
+      let sum = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const [x0, y0] = ring[i];
+        const [x1, y1] = ring[(i + 1) % ring.length];
+        sum += x0 * y1 - x1 * y0;
+      }
+      return Math.abs(sum) * 0.5;
+    }
+
+    function computeClientLineLen(coords) {
+      let len = 0;
+      for (let i = 0; i < coords.length - 1; i++) {
+        len += Math.hypot(coords[i + 1][0] - coords[i][0], coords[i + 1][1] - coords[i][1]);
+      }
+      return len;
+    }
+
+    function processGeoJSONInBrowser(geojson, layerName = 'Warstwa GeoJSON', refLon = null, refLat = null) {
+      if (!geojson || typeof geojson !== 'object') {
+        throw new Error('Nieprawidłowa struktura pliku GeoJSON.');
+      }
+      const supportedTypes = ['Polygon', 'MultiPolygon', 'LineString', 'MultiLineString', 'Point', 'MultiPoint'];
+      const features =
+        geojson.type === 'FeatureCollection' && Array.isArray(geojson.features)
+          ? geojson.features
+          : geojson.type === 'Feature'
+            ? [geojson]
+            : supportedTypes.includes(geojson.type)
+              ? [{ type: 'Feature', properties: {}, geometry: geojson }]
+              : [];
+
+      if (features.length === 0) {
+        throw new Error('Plik GeoJSON nie zawiera obsługiwanych obiektów.');
+      }
+
+      const propertyKeysSet = new Set();
+      const rawItems = [];
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, totalPts = 0;
+
+      features.forEach((feature, fIdx) => {
+        const geom = feature && feature.geometry;
+        if (!geom) return;
+        const rawProps = (feature.properties && typeof feature.properties === 'object') ? feature.properties : {};
+        Object.keys(rawProps).forEach((k) => { if (k && k.trim() !== '') propertyKeysSet.add(k.trim()); });
+        const cleanProps = sanitizeClientProps(rawProps);
+        const gType = String(geom.type || '');
+
+        if (gType === 'Polygon' || gType === 'MultiPolygon') {
+          const polyList = gType === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+          const parts = [];
+          (polyList || []).forEach((polyCoords, pIdx) => {
+            const ext = polyCoords && polyCoords[0];
+            if (!Array.isArray(ext) || ext.length < 3) return;
+            const ring = [];
+            let maxZ = 0;
+            ext.forEach((pt) => {
+              if (Array.isArray(pt) && pt.length >= 2) {
+                const x = Number(pt[0]), y = Number(pt[1]), z = pt.length >= 3 ? Number(pt[2]) : 0;
+                if (Number.isFinite(z) && z > maxZ) maxZ = z;
+                if (Number.isFinite(x) && Number.isFinite(y)) {
+                  ring.push([x, y]);
+                  if (x < minX) minX = x;
+                  if (x > maxX) maxX = x;
+                  if (y < minY) minY = y;
+                  if (y > maxY) maxY = y;
+                  totalPts++;
+                }
+              }
+            });
+            if (ring.length >= 3) {
+              parts.push({ pIdx, ring, maxZ, area: computeClientShoelaceArea(ring) });
+            }
+          });
+          if (parts.length > 0) {
+            let primaryIdx = parts[0].pIdx, maxArea = -1;
+            parts.forEach((p) => { if (p.area > maxArea) { maxArea = p.area; primaryIdx = p.pIdx; } });
+            parts.forEach((p) => {
+              const { hasHeight, height } = extractClientExplicitHeight(rawProps, p.maxZ);
+              const cat = hasHeight ? 'solid' : 'area';
+              const name = String(rawProps.name || rawProps.nazwa || rawProps.nr_dzialki || rawProps.id || (hasHeight ? `Bryła #${fIdx + 1}` : `Obszar #${fIdx + 1}`));
+              rawItems.push({
+                id: `poly_${fIdx}_${p.pIdx}`,
+                feature_index: fIdx,
+                is_primary_part: p.pIdx === primaryIdx,
+                name,
+                geom_type: 'Polygon',
+                category: cat,
+                has_height: hasHeight,
+                height: hasHeight ? height : 0,
+                width: 0,
+                coords: p.ring,
+                properties: cleanProps
+              });
+            });
+          }
+        } else if (gType === 'LineString' || gType === 'MultiLineString') {
+          const lineList = gType === 'LineString' ? [geom.coordinates] : geom.coordinates;
+          const width = extractClientWidth(rawProps);
+          const parts = [];
+          (lineList || []).forEach((lineCoords, lIdx) => {
+            if (!Array.isArray(lineCoords) || lineCoords.length < 2) return;
+            const path = [];
+            let maxZ = 0;
+            lineCoords.forEach((pt) => {
+              if (Array.isArray(pt) && pt.length >= 2) {
+                const x = Number(pt[0]), y = Number(pt[1]), z = pt.length >= 3 ? Number(pt[2]) : 0;
+                if (Number.isFinite(z) && z > maxZ) maxZ = z;
+                if (Number.isFinite(x) && Number.isFinite(y)) {
+                  path.push([x, y]);
+                  if (x < minX) minX = x;
+                  if (x > maxX) maxX = x;
+                  if (y < minY) minY = y;
+                  if (y > maxY) maxY = y;
+                  totalPts++;
+                }
+              }
+            });
+            if (path.length >= 2) {
+              parts.push({ lIdx, path, maxZ, len: computeClientLineLen(path) });
+            }
+          });
+          if (parts.length > 0) {
+            let primaryIdx = parts[0].lIdx, maxLen = -1;
+            parts.forEach((p) => { if (p.len > maxLen) { maxLen = p.len; primaryIdx = p.lIdx; } });
+            parts.forEach((p) => {
+              const { hasHeight, height } = extractClientExplicitHeight(rawProps, p.maxZ);
+              const name = String(rawProps.name || rawProps.nazwa || rawProps.ulica || rawProps.id || `Linia #${fIdx + 1}`);
+              rawItems.push({
+                id: `line_${fIdx}_${p.lIdx}`,
+                feature_index: fIdx,
+                is_primary_part: p.lIdx === primaryIdx,
+                name,
+                geom_type: 'LineString',
+                category: 'line',
+                has_height: hasHeight,
+                height: hasHeight ? height : 0,
+                width,
+                coords: p.path,
+                properties: cleanProps
+              });
+            });
+          }
+        } else if (gType === 'Point' || gType === 'MultiPoint') {
+          const ptList = gType === 'Point' ? [geom.coordinates] : geom.coordinates;
+          let firstHandled = false;
+          (ptList || []).forEach((pt, ptIdx) => {
+            if (!Array.isArray(pt) || pt.length < 2) return;
+            const x = Number(pt[0]), y = Number(pt[1]), z = pt.length >= 3 ? Number(pt[2]) : 0;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            totalPts++;
+            const { hasHeight, height } = extractClientExplicitHeight(rawProps, z > 0 ? z : 0);
+            const name = String(rawProps.name || rawProps.nazwa || rawProps.id || `Punkt #${fIdx + 1}`);
+            const isPrimary = !firstHandled;
+            firstHandled = true;
+            rawItems.push({
+              id: `pt_${fIdx}_${ptIdx}`,
+              feature_index: fIdx,
+              is_primary_part: isPrimary,
+              name,
+              geom_type: 'Point',
+              category: 'point',
+              has_height: hasHeight,
+              height: hasHeight ? height : 0,
+              width: 0,
+              coords: [[x, y]],
+              properties: cleanProps
+            });
+          });
+        }
+      });
+
+      if (rawItems.length === 0 || totalPts === 0) {
+        throw new Error('Brak poprawnych współrzędnych w pliku GeoJSON.');
+      }
+
+      const rawCrsName = String(geojson?.crs?.properties?.name || geojson?.crs?.properties?.code || '').toUpperCase();
+      const isDeclaredWgs = rawCrsName.includes('4326') || rawCrsName.includes('CRS84') || rawCrsName.includes('WGS84');
+      const forceMetric = !isDeclaredWgs && /(2180|2176|2177|2178|2179|3857|326|3035)/.test(rawCrsName);
+      const isGeographic = !forceMetric && Math.abs(minX) <= 180 && Math.abs(maxX) <= 180 && Math.abs(minY) <= 90 && Math.abs(maxY) <= 90;
+
+      let originLon = (minX + maxX) / 2.0;
+      let originLat = (minY + maxY) / 2.0;
+      if (typeof refLon === 'number' && Number.isFinite(refLon) && typeof refLat === 'number' && Number.isFinite(refLat)) {
+        const isRefGeog = Math.abs(refLon) <= 180 && Math.abs(refLat) <= 90;
+        if (isGeographic === isRefGeog) {
+          originLon = refLon;
+          originLat = refLat;
+        }
+      }
+
+      const R = 6378137.0;
+      const cosLat0 = Math.cos((originLat * Math.PI) / 180.0);
+
+      const buildings = rawItems.map((item) => {
+        const coordinates = item.coords.map(([xOrLon, yOrLat]) => {
+          if (isGeographic) {
+            const dLonRad = ((xOrLon - originLon) * Math.PI) / 180.0;
+            const dLatRad = ((yOrLat - originLat) * Math.PI) / 180.0;
+            return [Number((R * dLonRad * cosLat0).toFixed(3)), Number((R * dLatRad).toFixed(3))];
+          }
+          return [Number((xOrLon - originLon).toFixed(3)), Number((yOrLat - originLat).toFixed(3))];
+        });
+        return {
+          id: item.id,
+          feature_index: item.feature_index,
+          is_primary_part: item.is_primary_part,
+          name: item.name,
+          geom_type: item.geom_type,
+          category: item.category,
+          has_height: item.has_height,
+          height: item.height,
+          width: item.width,
+          coordinates,
+          properties: item.properties
+        };
+      });
+
+      return {
+        status: 'ok',
+        layer_name: layerName,
+        centroid: { lon: Number(originLon.toFixed(6)), lat: Number(originLat.toFixed(6)) },
+        property_keys: Array.from(propertyKeysSet),
+        buildings
+      };
+    }
+
+    const fileInput = document.getElementById('geojsonInput');
+    async function uploadGeoJSONFile(file) {
+      if (!file) return;
+      document.getElementById('statusText').textContent = 'Przetwarzanie...';
+      const refLon = (layers.length > 0 && refCentroid) ? refCentroid.lon : null;
+      const refLat = (layers.length > 0 && refCentroid) ? refCentroid.lat : null;
+
+      try {
+        let data = null;
+        let usedClientFallback = false;
+
+        if (!IS_STATIC_HOST) {
+          try {
+            const formData = new FormData();
+            formData.append('file', file);
+            if (refLon !== null && refLat !== null) {
+              formData.append('ref_lon', String(refLon));
+              formData.append('ref_lat', String(refLat));
+            }
+            const res = await fetch(API_URL, { method: 'POST', body: formData });
+            if (res.ok) {
+              data = await res.json();
+            }
+          } catch {
+            // Brak uruchomionego serwera main.py -> automatyczne przejście na przetwarzanie w przeglądarce
+          }
+        }
+
+        if (!data) {
+          const text = await file.text();
+          const parsedGeoJSON = JSON.parse(text);
+          data = processGeoJSONInBrowser(parsedGeoJSON, file.name, refLon, refLat);
+          usedClientFallback = true;
+        }
+
+        if (layers.length === 0 && data.centroid) refCentroid = data.centroid;
+
+        const feats = data.buildings || [];
+        const keySet = new Set(data.property_keys || []);
+        feats.forEach((f) => {
+          if (f.properties) Object.keys(f.properties).forEach((k) => {
+            if (k && k !== 'geometry') keySet.add(k);
+          });
+        });
+        const palette = LAYER_PALETTES[layers.length % LAYER_PALETTES.length];
+
+        // Wszystkie warstwy używają wspólnego originu z offsetX=0, offsetZ=0 (zgodność 1:1 z QGIS)
+        layers.push({
+          id: 'layer_' + Date.now(),
+          name: data.layer_name || file.name,
+          visible: true,
+          heightOffset: 0,
+          heightScale: 1.0,
+          baseElevation: 0,
+          offsetX: 0,
+          offsetZ: 0,
+          colors: { ...palette },
+          propertyKeys: Array.from(keySet),
+          labelsEnabled: false,
+          labelAttribute: '',
+          labelMaxDistance: DEFAULT_LABEL_MAX_DIST,
+          heightFromAttribute: false,
+          heightAttribute: '',
+          heightMathOp: 'none',
+          heightMathOperand: 1,
+          features: feats
+        });
+        rebuildAllLayersAndColliders();
+        if (usedClientFallback) {
+          document.getElementById('statusText').textContent = `Aktywne warstwy: ${layers.length} (Tryb przeglądarki)`;
+        }
+      } catch (err) {
+        document.getElementById('statusText').textContent = 'Błąd wgrywania';
+        console.error(err);
+      }
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) uploadGeoJSONFile(e.target.files[0]);
+    });
+
+    function pointInPolyXZ(px, pz, ring) {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i][0], zi = ring[i][1];
+        const xj = ring[j][0], zj = ring[j][1];
+        const intersect = ((zi > pz) !== (zj > pz)) && (px < ((xj - xi) * (pz - zi)) / ((zj - zi) || 1e-9) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function closestPointOnSegmentXZ(px, pz, ax, az, bx, bz) {
+      const dx = bx - ax, dz = bz - az;
+      const lenSq = dx * dx + dz * dz;
+      if (lenSq <= 1e-9) return [ax, az];
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+      return [ax + t * dx, az + t * dz];
+    }
+
+    function resolveHorizontalSubstep(safeX, safeZ, pos) {
+      const feetY = pos.y - MIN_EYE_HEIGHT + 0.12;
+      const headY = pos.y + 0.3;
+
+      for (let iter = 0; iter < 3; iter++) {
+        for (const col of buildingColliders) {
+          if (feetY >= col.topY || headY <= col.baseY) continue;
+          if (pos.x < col.minX - PLAYER_RADIUS || pos.x > col.maxX + PLAYER_RADIUS ||
+              pos.z < col.minZ - PLAYER_RADIUS || pos.z > col.maxZ + PLAYER_RADIUS) continue;
+
+          let minDistSq = Infinity;
+          let nearestX = pos.x, nearestZ = pos.z;
+          const ring = col.worldRing;
+
+          for (let j = 0; j < ring.length; j++) {
+            const a = ring[j];
+            const b = ring[(j + 1) % ring.length];
+            const [cx, cz] = closestPointOnSegmentXZ(pos.x, pos.z, a[0], a[1], b[0], b[1]);
+            const dSq = (pos.x - cx) ** 2 + (pos.z - cz) ** 2;
+            if (dSq < minDistSq) {
+              minDistSq = dSq;
+              nearestX = cx;
+              nearestZ = cz;
+            }
+          }
+
+          const inside = pointInPolyXZ(pos.x, pos.z, ring);
+          if (inside || minDistSq < PLAYER_RADIUS * PLAYER_RADIUS) {
+            const dist = Math.sqrt(minDistSq);
+            let nx = 0, nz = 0;
+            if (!inside && dist > 1e-4) {
+              nx = (pos.x - nearestX) / dist;
+              nz = (pos.z - nearestZ) / dist;
+            } else {
+              const toSafeX = safeX - nearestX;
+              const toSafeZ = safeZ - nearestZ;
+              const toSafeLen = Math.hypot(toSafeX, toSafeZ) || 1;
+              nx = toSafeX / toSafeLen;
+              nz = toSafeZ / toSafeLen;
+            }
+            pos.x = nearestX + nx * (PLAYER_RADIUS + 0.015);
+            pos.z = nearestZ + nz * (PLAYER_RADIUS + 0.015);
+          }
+        }
+      }
+    }
+
+    function movePlayerWithCollisions(oldPos, desiredPos) {
+      const dx = desiredPos.x - oldPos.x;
+      const dz = desiredPos.z - oldPos.z;
+      const dist = Math.hypot(dx, dz);
+      const steps = Math.max(1, Math.min(20, Math.ceil(dist / 0.25)));
+      const stepX = dx / steps;
+      const stepZ = dz / steps;
+
+      const work = new THREE.Vector3(oldPos.x, oldPos.y, oldPos.z);
+      for (let s = 0; s < steps; s++) {
+        const sx = work.x, sz = work.z;
+        work.x += stepX;
+        work.z += stepZ;
+        resolveHorizontalSubstep(sx, sz, work);
+      }
+
+      let roofY = 0;
+      const oldFeetY = oldPos.y - MIN_EYE_HEIGHT;
+      for (const col of buildingColliders) {
+        if (work.x >= col.minX - PLAYER_RADIUS * 0.8 && work.x <= col.maxX + PLAYER_RADIUS * 0.8 &&
+            work.z >= col.minZ - PLAYER_RADIUS * 0.8 && work.z <= col.maxZ + PLAYER_RADIUS * 0.8) {
+          if (oldFeetY >= col.topY - 0.25 && pointInPolyXZ(work.x, work.z, col.worldRing)) {
+            if (col.topY > roofY) roofY = col.topY;
+          }
+        }
+      }
+
+      work.y = Math.max(roofY + MIN_EYE_HEIGHT, desiredPos.y);
+      camera.position.copy(work);
+    }
+
+    // Pomiar Odległości i Powierzchni (LPM / PPM)
+    let measureMode = 'distance';
+    let distanceAnchor = null;
+    let areaPoints = [];
+    let currentAim = null;
+    const historyRecords = [];
+
+    const raycaster = new THREE.Raycaster();
+    const measureGroup = new THREE.Group();
+    scene.add(measureGroup);
+    const previewGroup = new THREE.Group();
+    scene.add(previewGroup);
+
+    function clearGroup(grp) {
+      while (grp.children.length > 0) {
+        const c = grp.children[0];
+        if (c.geometry) c.geometry.dispose();
+        grp.remove(c);
+      }
+    }
+
+    function setMeasureMode(mode) {
+      measureMode = mode;
+      distanceAnchor = null;
+      areaPoints = [];
+      clearGroup(previewGroup);
+      document.getElementById('modeDistBtn').className = mode === 'distance' ? '' : 'secondary';
+      document.getElementById('modeAreaBtn').className = mode === 'area' ? '' : 'secondary';
+      document.getElementById('hudModeLabel').textContent = mode === 'distance' ? 'Odległość (m)' : 'Powierzchnia (m²)';
+    }
+
+    document.getElementById('modeDistBtn').addEventListener('click', () => setMeasureMode('distance'));
+    document.getElementById('modeAreaBtn').addEventListener('click', () => setMeasureMode('area'));
+
+    function clearAllMeasurements() {
+      distanceAnchor = null;
+      areaPoints = [];
+      historyRecords.length = 0;
+      clearGroup(measureGroup);
+      clearGroup(previewGroup);
+      document.getElementById('measureHistoryList').textContent = 'Wyczyszczono pomiary.';
+    }
+
+    document.getElementById('clearMeasureBtn').addEventListener('click', clearAllMeasurements);
+
+    function computePolygonMetrics(pts) {
+      if (pts.length < 3) return { area2D: 0, area3D: 0, perimeter: 0 };
+      let shoelace = 0, perimeter = 0, area3D = 0;
+      const p0 = pts[0];
+      for (let i = 0; i < pts.length; i++) {
+        const curr = pts[i];
+        const next = pts[(i + 1) % pts.length];
+        shoelace += curr.x * next.z - next.x * curr.z;
+        perimeter += curr.distanceTo(next);
+        if (i >= 1 && i < pts.length - 1) {
+          const v1 = new THREE.Vector3().subVectors(pts[i], p0);
+          const v2 = new THREE.Vector3().subVectors(pts[i + 1], p0);
+          area3D += new THREE.Vector3().crossVectors(v1, v2).length() * 0.5;
+        }
+      }
+      return { area2D: Math.abs(shoelace) / 2.0, area3D, perimeter };
+    }
+
+    function renderHistoryUI() {
+      const box = document.getElementById('measureHistoryList');
+      if (historyRecords.length === 0) {
+        box.textContent = 'Brak zapisanych pomiarów.';
+        return;
+      }
+      box.innerHTML = historyRecords.map((r, i) => `<div style="padding:4px 0;border-bottom:1px solid #dcfce7;">#${i + 1}: ${r}</div>`).join('');
+    }
+
+    function updateAimAndPreview() {
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hits = raycaster.intersectObjects([ground, ...masterLayersGroup.children], true);
+      const crosshairEl = document.getElementById('crosshair');
+
+      if (hits.length === 0) {
+        currentAim = null;
+        crosshairEl.classList.remove('snapped');
+        return;
+      }
+
+      const pt = hits[0].point.clone();
+      let snapped = false;
+      if (document.getElementById('vertexSnapCheckbox').checked) {
+        let bestD = SNAP_RADIUS, bestV = null;
+        for (const v of snapVertices) {
+          const d = v.distanceTo(pt);
+          if (d < bestD) { bestD = d; bestV = v; }
+        }
+        if (bestV) { pt.copy(bestV); snapped = true; }
+      }
+
+      crosshairEl.classList.toggle('snapped', snapped);
+      currentAim = { point: pt, snapped };
+
+      document.getElementById('targetCoordsText').textContent =
+        `Celownik XYZ: X=${pt.x.toFixed(1)}m, Y=${pt.y.toFixed(1)}m, Z=${pt.z.toFixed(1)}m`;
+      const R = 6378137.0;
+      const isGeog = Math.abs(refCentroid.lon) <= 180 && Math.abs(refCentroid.lat) <= 90;
+      if (isGeog) {
+        const tLat = refCentroid.lat + (-pt.z / R) * (180 / Math.PI);
+        const tLon = refCentroid.lon + (pt.x / (R * Math.cos((refCentroid.lat * Math.PI) / 180))) * (180 / Math.PI);
+        document.getElementById('targetWgsText').textContent =
+          `Celownik WGS84: ${tLon.toFixed(5)}°E, ${tLat.toFixed(5)}°N`;
+      } else {
+        document.getElementById('targetWgsText').textContent =
+          `Celownik CRS: X=${(refCentroid.lon + pt.x).toFixed(2)}, Y=${(refCentroid.lat - pt.z).toFixed(2)}`;
+      }
+
+      clearGroup(previewGroup);
+      if (measureMode === 'distance' && distanceAnchor) {
+        previewGroup.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([distanceAnchor, pt]),
+          new THREE.LineBasicMaterial({ color: 0xf59e0b })
+        ));
+        const d3 = distanceAnchor.distanceTo(pt);
+        const d2 = Math.hypot(pt.x - distanceAnchor.x, pt.z - distanceAnchor.z);
+        const dy = pt.y - distanceAnchor.y;
+        document.getElementById('measureHud').innerHTML =
+          `Odcinek na żywo: <strong>3D = ${d3.toFixed(2)} m</strong> | 2D (XZ) = ${d2.toFixed(2)} m | ΔY = ${dy >= 0 ? '+' : ''}${dy.toFixed(2)} m (Kliknij LPM aby zapisać)`;
+      } else if (measureMode === 'area' && areaPoints.length >= 1) {
+        const pts = [...areaPoints, pt];
+        const loop = [...pts, pts[0]];
+        previewGroup.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(loop),
+          new THREE.LineBasicMaterial({ color: 0xd97706 })
+        ));
+        if (pts.length >= 3) {
+          const m = computePolygonMetrics(pts);
+          document.getElementById('measureHud').innerHTML =
+            `Wielokąt na żywo (${pts.length} pkt): <strong>Pow. 2D = ${m.area2D.toFixed(2)} m² (${(m.area2D / 100).toFixed(2)} a)</strong> | Pow. 3D = ${m.area3D.toFixed(2)} m² | Obwód = ${m.perimeter.toFixed(2)} m (PPM = zamknij)`;
+        }
+      }
+    }
+
+    window.addEventListener('mousedown', (e) => {
+      if (!controls.isLocked || !currentAim) return;
+      const pt = currentAim.point.clone();
+
+      if (e.button === 0) {
+        const pin = new THREE.Mesh(
+          new THREE.SphereGeometry(0.32, 12, 12),
+          new THREE.MeshBasicMaterial({ color: currentAim.snapped ? 0xf59e0b : 0x16a34a })
+        );
+        pin.position.copy(pt);
+        measureGroup.add(pin);
+
+        if (measureMode === 'distance') {
+          if (!distanceAnchor) {
+            distanceAnchor = pt;
+          } else {
+            const d3 = distanceAnchor.distanceTo(pt);
+            const d2 = Math.hypot(pt.x - distanceAnchor.x, pt.z - distanceAnchor.z);
+            const dy = pt.y - distanceAnchor.y;
+            measureGroup.add(new THREE.Line(
+              new THREE.BufferGeometry().setFromPoints([distanceAnchor, pt]),
+              new THREE.LineBasicMaterial({ color: 0x047857 })
+            ));
+            historyRecords.unshift(`Odległość 3D: ${d3.toFixed(2)}m (2D: ${d2.toFixed(2)}m, ΔY: ${dy.toFixed(2)}m)`);
+            renderHistoryUI();
+            distanceAnchor = null;
+            clearGroup(previewGroup);
+          }
+        } else {
+          areaPoints.push(pt);
+        }
+      } else if (e.button === 2) {
+        if (measureMode === 'area' && areaPoints.length >= 3) {
+          const m = computePolygonMetrics(areaPoints);
+          const loop = [...areaPoints, areaPoints[0]];
+          measureGroup.add(new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(loop),
+            new THREE.LineBasicMaterial({ color: 0x047857 })
+          ));
+          historyRecords.unshift(`Powierzchnia 2D: ${m.area2D.toFixed(2)} m² (${(m.area2D / 100).toFixed(2)} a) | 3D: ${m.area3D.toFixed(2)} m² | Obwód: ${m.perimeter.toFixed(2)} m`);
+          renderHistoryUI();
+          areaPoints = [];
+          clearGroup(previewGroup);
+        } else {
+          distanceAnchor = null;
+          areaPoints = [];
+          clearGroup(previewGroup);
+        }
+      }
+    });
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    const invModal = document.getElementById('inventoryModal');
+    let isInvOpen = false;
+
+    function toggleInventory(force) {
+      isInvOpen = typeof force === 'boolean' ? force : !isInvOpen;
+      if (isInvOpen) {
+        controls.unlock();
+        invModal.style.display = 'flex';
+        document.getElementById('blocker').style.display = 'none';
+      } else {
+        invModal.style.display = 'none';
+        controls.lock();
+      }
+    }
+
+    document.getElementById('openInvBtn').addEventListener('click', () => toggleInventory(true));
+    document.getElementById('closeInvBtn').addEventListener('click', () => toggleInventory(false));
+
+    function switchTab(tabName) {
+      document.getElementById('tabColorsBtn').classList.toggle('active', tabName === 'colors');
+      document.getElementById('tabMeasureBtn').classList.toggle('active', tabName === 'measure');
+      document.getElementById('tabLayersBtn').classList.toggle('active', tabName === 'layers');
+      document.getElementById('tabColorsContent').style.display = tabName === 'colors' ? 'block' : 'none';
+      document.getElementById('tabMeasureContent').style.display = tabName === 'measure' ? 'block' : 'none';
+      document.getElementById('tabLayersContent').style.display = tabName === 'layers' ? 'block' : 'none';
+    }
+
+    document.getElementById('tabColorsBtn').addEventListener('click', () => switchTab('colors'));
+    document.getElementById('tabMeasureBtn').addEventListener('click', () => switchTab('measure'));
+    document.getElementById('tabLayersBtn').addEventListener('click', () => switchTab('layers'));
+
+    const compassNeedle = document.getElementById('compassNeedle');
+    const compassLabel = document.getElementById('compassLabel');
+    const playerCoordsText = document.getElementById('playerCoordsText');
+    const playerWgsText = document.getElementById('playerWgsText');
+
+    document.getElementById('compassWidget').addEventListener('click', () => {
+      camera.lookAt(camera.position.x, camera.position.y, camera.position.z - 50);
+    });
+
+    function updateCompassAndCoords() {
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      let deg = (Math.atan2(dir.x, -dir.z) * 180) / Math.PI;
+      if (deg < 0) deg += 360;
+      compassNeedle.style.transform = `rotate(${-deg}deg)`;
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      const cardinal = dirs[Math.round(deg / 45) % 8];
+      compassLabel.textContent = `${String(Math.round(deg) % 360).padStart(3, '0')}° ${cardinal}`;
+
+      playerCoordsText.textContent =
+        `Postać XYZ: X=${camera.position.x.toFixed(1)}m, Y=${camera.position.y.toFixed(1)}m, Z=${camera.position.z.toFixed(1)}m`;
+      const R = 6378137.0;
+      const isGeog = Math.abs(refCentroid.lon) <= 180 && Math.abs(refCentroid.lat) <= 90;
+      if (isGeog) {
+        const lat = refCentroid.lat + (-camera.position.z / R) * (180 / Math.PI);
+        const lon = refCentroid.lon + (camera.position.x / (R * Math.cos((refCentroid.lat * Math.PI) / 180))) * (180 / Math.PI);
+        playerWgsText.textContent = `WGS84: ${lon.toFixed(5)}°E, ${lat.toFixed(5)}°N`;
+      } else {
+        playerWgsText.textContent = `CRS: X=${(refCentroid.lon + camera.position.x).toFixed(2)}, Y=${(refCentroid.lat - camera.position.z).toFixed(2)}`;
+      }
+    }
+
+    const controls = new PointerLockControls(camera, document.body);
+    const blocker = document.getElementById('blocker');
+    blocker.addEventListener('click', () => controls.lock());
+    controls.addEventListener('lock', () => {
+      blocker.style.display = 'none';
+      invModal.style.display = 'none';
+      isInvOpen = false;
+    });
+    controls.addEventListener('unlock', () => {
+      if (!isInvOpen) blocker.style.display = 'flex';
+    });
+
+    const keys = { KeyW: false, KeyS: false, KeyA: false, KeyD: false, Up: false, Down: false };
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) {
+        return;
+      }
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.KeyW = true;
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.KeyS = true;
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.KeyA = true;
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.KeyD = true;
+      if (e.code === 'Space' || e.code === 'KeyE') keys.Up = true;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyQ') keys.Down = true;
+      if (e.code === 'KeyI') toggleInventory();
+      if (e.code === 'KeyM') setMeasureMode(measureMode === 'distance' ? 'area' : 'distance');
+      if (e.code === 'KeyC') clearAllMeasurements();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.KeyW = false;
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.KeyS = false;
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.KeyA = false;
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.KeyD = false;
+      if (e.code === 'Space' || e.code === 'KeyE') keys.Up = false;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyQ') keys.Down = false;
+    });
+
+    const clock = new THREE.Clock();
+    const fwdVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.1);
+
+      if (controls.isLocked && !isInvOpen) {
+        const moveSpeed = 26.0;
+        const flySpeed = 20.0;
+        const fwdInput = Number(keys.KeyW) - Number(keys.KeyS);
+        const rightInput = Number(keys.KeyD) - Number(keys.KeyA);
+        const vertInput = Number(keys.Up) - Number(keys.Down);
+
+        const oldPos = camera.position.clone();
+        const desiredPos = camera.position.clone();
+
+        if (fwdInput !== 0 || rightInput !== 0) {
+          camera.getWorldDirection(fwdVec);
+          fwdVec.y = 0;
+          if (fwdVec.lengthSq() > 1e-4) fwdVec.normalize();
+          rightVec.crossVectors(fwdVec, camera.up).normalize();
+
+          const moveDir = new THREE.Vector3()
+            .addScaledVector(fwdVec, fwdInput)
+            .addScaledVector(rightVec, rightInput);
+          if (moveDir.lengthSq() > 1e-4) moveDir.normalize();
+
+          desiredPos.x += moveDir.x * moveSpeed * dt;
+          desiredPos.z += moveDir.z * moveSpeed * dt;
+        }
+
+        if (vertInput !== 0) {
+          desiredPos.y += vertInput * flySpeed * dt;
+        }
+
+        movePlayerWithCollisions(oldPos, desiredPos);
+        updateAimAndPreview();
+      }
+
+      if (shadowsEnabled) {
+        const snapStep = 4.0;
+        const snappedX = Math.round(camera.position.x / snapStep) * snapStep;
+        const snappedZ = Math.round(camera.position.z / snapStep) * snapStep;
+        if (dirLight.target.position.x !== snappedX || dirLight.target.position.z !== snappedZ) {
+          dirLight.target.position.set(snappedX, 0, snappedZ);
+          dirLight.target.updateMatrixWorld();
+          dirLight.position.set(snappedX + sunOffset.x, sunOffset.y, snappedZ + sunOffset.z);
+        }
+      }
+
+      for (let i = 0; i < activeLabels.length; i++) {
+        const item = activeLabels[i];
+        item.obj.visible = camera.position.distanceToSquared(item.worldPos) <= item.maxDistSq;
+      }
+
+      updateCompassAndCoords();
+      renderer.render(scene, camera);
+      labelRenderer.render(scene, camera);
+    }
+
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+# Środowisko wirtualne Pythona
+.venv/
+venv/
+env/
+
+# Cache i pliki tymczasowe Pythona
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.ruff_cache/
+
+# Zmienne środowiskowe i sekrety
+.env
+.env.*
+
+# Pliki systemowe i edytorów
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
