@@ -26,7 +26,7 @@ Projekt łączy backend oparty na **Pythonie (FastAPI, GeoPandas, PyProj, Shapel
 ### 3. Narzędzia pomiarowe i Właściwości GISPoly
 * **Dalmierz 3D (LPM):** Pomiar odległości 3D, poziomej 2D oraz różnicy wysokości $\Delta Y$ w czasie rzeczywistym z przyciąganiem do wierzchołków (**Vertex Snap**).
 * **Pomiar powierzchni 2D/3D (LPM + PPM):** Rysowanie poligonu pomiarowego z wyliczaniem powierzchni w rzucie poziomym 2D, rzeczywistej powierzchni 3D po nachyleniu (w $\text{m}^2$ oraz arach) i obwodu.
-* **Kompas i telemetria na żywo:** Podgląd azymutu (`0°–360°`), lokalnych współrzędnych metrycznych `XYZ` oraz przeliczonych współrzędnych geograficznych `WGS84`.
+* **Kompas:** Podgląd azymutu (`0°–360°`), lokalnych współrzędnych metrycznych `XYZ` oraz przeliczonych współrzędnych geograficznych `WGS84`.
 
 ---
 
